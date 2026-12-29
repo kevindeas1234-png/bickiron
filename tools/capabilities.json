@@ -47,6 +47,10 @@
       "at": "2026-12-23",
       "note": "granted for the lamps experiment, 23 Dec",
       "granted_by": "root"
+    },
+    "stage_outbox": {
+      "at": "2026-12-29",
+      "note": "write the record as a checksummed bundle onto the node's own data disk when the operator PC is unreachable, so a shutdown never strands evidence; delivery is confirmed by a receipt written back by the PC, and nothing is deleted by the node"
     }
   },
   "withheld": {
