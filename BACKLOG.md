@@ -105,6 +105,10 @@ a later session can resume from the medium alone.
 **Spec:** `M29-JOURNAL.md`.
 
 ### [ ] M24 - boot from its own disk, and keep the store on it
+**Now a prerequisite for M34 route A:** a program needs an LBA the store does not eat (SYMPTOMS 99).
+**Design settled 2026-12-31** - superblock `AOSRS002` with `base` and `capacity` in the record, a
+`PROGRAM_RESERVE` of 64 sectors at the end of the medium, format bounded by both. Six ordered steps in
+`M24-BIOS-CALLER.md`.
 Half done: **BICKIRON boots from a partitioned hard disk** (`tools/mkbootdisk.py`, verified
 against a floppy boot — identical log apart from the boot path marker and the drive
 number). What remains is the collision: `block.c` prefers AHCI, so a disk BICKIRON boots
