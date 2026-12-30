@@ -114,6 +114,36 @@ def lines():
         out.append("[SOURCE-SYNC.txt] absent - this copy's freshness is unknown; facts "
                    "quoted from it may be stale (run tools/source-check.py on the PC)")
 
+    # --- WHO IS ANSWERING --------------------------------------------------------
+    #
+    # Identity has an exact answer, so it belongs in the facts rather than in the model's
+    # memory of its own system prompt. Asked "what is your name?" through this path on
+    # 2026-12-31, the model answered "the facts do not provide information about the
+    # machine's name" - which was true, and useless (SYMPTOMS 98). The agent knew its name;
+    # the brief did not.
+    # The version is a release fact about the kernel, so it is installed as a file of its own
+    # on this machine (/etc/anvil/version) rather than inferred from the agent's copy of the
+    # tree, which may not carry it. First version read OS_ROOT/VERSION, got nothing, and told
+    # a person "BICKIRON unknown" (SYMPTOMS 98).
+    version = (read("/etc/anvil/version").strip()
+               or read(os.path.join(OS_ROOT, "VERSION")).strip()
+               or "(version file not installed)")
+    # Second person, and the machine's own name stated separately: the first version said "the
+    # agent on this machine is STRIKER", and the model answered "the name of this machine is
+    # STRIKER" - a true sentence about the wrong noun (SYMPTOMS 98).
+    # Third person on purpose: the second-person version ("you are not the machine") was read
+    # back to the owner as "You are not the machine" (SYMPTOMS 98).
+    out.append("[self] The agent answering this question is STRIKER (uid 1001). Asked 'what is "
+               "your name', the name is STRIKER. STRIKER is an agent, not the machine and not "
+               "the kernel, and its duties are exactly the granted tools below - nothing more "
+               "is claimed.")
+    out.append("[self] the MACHINE is node-0001 (hostname 'node'); the KERNEL running on it is "
+               "BICKIRON %s, the AOS this project is building. The console a person uses is "
+               "Pritchel (prototype): it reaches this machine over a local SSH key and is not "
+               "part of the kernel." % version)
+    out.append("[self] neither STRIKER nor Pritchel may grant themselves a capability; the "
+               "grant table is /etc/anvil/capabilities.json and every grant and refusal is logged")
+
     for name in ("STORE_CAPACITY", "DATA_START", "REC_SECTORS"):
         value = define("kernel/store.c", name)
         if value:

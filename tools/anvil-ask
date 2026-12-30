@@ -142,6 +142,30 @@ def main(argv):
         print("no prompt on stdin", file=sys.stderr)
         return 2
 
+    # --- QUESTIONS ABOUT ITSELF, ANSWERED BY THE MACHINE, NOT BY THE MODEL ----------------
+    #
+    # The brief already states identity exactly ("The agent answering this question is
+    # STRIKER..."). Routing that through an 8B model produced "the name of this machine is
+    # STRIKER", and when asked what it was *for*, a description of the machine's purpose
+    # instead of the agent's (SYMPTOMS 98). Where the answer is a fact already written down,
+    # the machine quotes it - and says that it is quoting.
+    _self_words = ("your name", "who are you", "what are you", "your purpose",
+                   "what do you do", "what can you do", "what tools", "your capabilities")
+    if any(word in prompt.lower() for word in _self_words):
+        try:
+            out = subprocess.run(["anvil-brief"], capture_output=True, text=True, timeout=240)
+            lines = [l for l in (out.stdout or "").splitlines() if l.startswith("- [self]")]
+        except Exception as exc:
+            lines = []
+            print("anvil-ask: the brief could not be read (%r)" % (exc,), file=sys.stderr)
+        if lines:
+            print("Answered from anvil-brief - not from the model, because this has an exact")
+            print("answer. Every line below names its source.")
+            print("")
+            for line in lines:
+                print(line[2:].strip())
+            return 0
+
     if args.new:
         with memory.Lock():
             memory.append([{"role": "session", "text": "a new session began"}])

@@ -70,6 +70,11 @@ def wanted(rel):
     What the agent needs is the source and the documents, not the tools used to build them.
     """
     ext = os.path.splitext(rel)[1].lower()
+    # VERSION has no extension and no shebang, so extension-based filtering skipped it - and
+    # the agent's brief therefore read an empty file and told a person "BICKIRON unknown"
+    # (SYMPTOMS 98). A version file that does not travel is a version file that does not exist.
+    if os.path.basename(rel) == "VERSION":
+        return True
     if ext not in EXT and not looks_like_a_script(os.path.join(ROOT, rel)):
         return False
     depth = rel.count("/")
