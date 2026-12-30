@@ -52,6 +52,20 @@ at that partition's start LBA. That is `STORE_BASE` step 2 plus a partition-star
 condition on metal: write records, power cycle, find them again, LBA 0 untouched.
 **Blocked on:** `STORE_BASE` green, and M31 for anything that reads a filesystem.
 
+### [ ] M37 - storage pools: the AOS sections its own devices
+One pool layer above the block layer, so the machine claims whole devices instead of living inside a
+partition table. A **member superblock** on each device carries a pool id, member index, member extent
+(base + size) and a checksum - a partition becomes a degenerate one-member pool.
+**Order:** concatenation (more space, no new failure mode) -> **mirror** (the record is the crown jewels) ->
+stripe only if speed is measured to be the problem. **RAID5/6 refused**: write hole, rebuild complexity, and it
+is the level that loses everything when it fails wrongly.
+**Rules:** a member whose pool id does not match is refused, never guessed; a degraded pool is *reported*, and
+**rebuild is a human decision**.
+**Pass:** two devices form a mirror; a record written survives the removal of either; the removed member is
+reported as degraded, and re-adding it does nothing until a human says so. The boot device keeps an MBR/GPT
+entry because firmware needs one - the pool is for data first.
+**Depends on:** `STORE_BASE` (the store must accept base and size from outside), M32 (health by serial).
+
 ### [ ] M36 - the rebuildable AOS, and the add-on as its own build
 One command from a clean checkout produces an artefact with a SHA-256 manifest, VERSION and the store
 format id; no state that exists only on a machine; a REBUILD.md a stranger can follow. **The licence
