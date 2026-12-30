@@ -41,6 +41,17 @@ asserted by `verify.py` on fields, with unknown ids, `seq` gaps and bad checksum
 **Pass:** a corrupted record, a missing `seq` and an unknown `id` each make the suite FAIL.
 **Spec:** `M20-AGENT-INTERFACE.md`.
 
+### [ ] M15 - the installer, and the real-world test on the 5 TB disk
+**Guided first run** (Decision 34): shows what it will do, asks machine name / agent name / agent model /
+which disk and partition, and demands a typed word before anything destructive. Every answer is written to one
+place (`/etc/anvil/identity.json`) and stays **changeable afterwards** - an installer that only accepts an
+answer once is a trap.
+**Real-world test before a full installer exists:** make ONE small partition (say 64 GiB) on the 5 TB disk from
+Windows, leave the rest untouched, then boot BICKIRON from the stick with that disk attached and point the store
+at that partition's start LBA. That is `STORE_BASE` step 2 plus a partition-start read - and it is the M24 pass
+condition on metal: write records, power cycle, find them again, LBA 0 untouched.
+**Blocked on:** `STORE_BASE` green, and M31 for anything that reads a filesystem.
+
 ### [ ] M36 - the rebuildable AOS, and the add-on as its own build
 One command from a clean checkout produces an artefact with a SHA-256 manifest, VERSION and the store
 format id; no state that exists only on a machine; a REBUILD.md a stranger can follow. **The licence
