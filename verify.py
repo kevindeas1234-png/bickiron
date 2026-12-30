@@ -247,6 +247,7 @@ EVT_FIELDS = {
     "boot.e820":    ("entries", "usable_kb"),
     "boot.video":   ("mode", "width", "height", "bpp", "pitch", "set"),
     "input.line":   ("keys", "hex"),
+    "plugin.loaded": ("lba", "bytes", "fnv"),
     "boot.version": ("name", "v"),  # the release that wrote this log
     "boot.model":   ("fmt", "v"),   # the log names the format that wrote it
     "page.on":      ("verified",),

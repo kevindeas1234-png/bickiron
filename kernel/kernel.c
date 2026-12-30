@@ -318,6 +318,12 @@ static const char *vector_name(u32 vector)
 #define AOS_SELFTEST 1
 #endif
 
+/* A1a's loader is parked until the store can reserve space for a program (M24/STORE_BASE).
+ * Off by default so the suite keeps grading the machine that exists, not the one planned. */
+#ifndef AOS_PLUGIN
+#define AOS_PLUGIN 0
+#endif
+
 /* The project's version, supplied by the build from the VERSION file. "0.0-unversioned"
  * is deliberately ugly: a build that forgot to pass it should look wrong rather than
  * claim a number it was not given. */
@@ -1535,6 +1541,71 @@ static int heap_selftest(void)
     return ok;
 }
 
+/* --- A1a: a program that is not the kernel ----------------------------------
+ *
+ * The medium holds an image at a reserved LBA - a flat binary, assembled from
+ * kernel/plugin.asm, with an entry point and a `ret`. This fetches it through the block
+ * layer and hashes it, so the host can check that the bytes which arrived are the bytes
+ * which were written.
+ *
+ * WHY THIS IS THE FIRST SLICE, AND WHY IT IS NOT IN THE BOOT SECTOR: A1's spec says "reserve
+ * an LBA range on the boot medium", but stage1 is a 512-byte boot sector with two loaders
+ * already in it (LBA and CHS), and the block layer can read any sector we name. So the image
+ * lives on the disk BICKIRON owns, and the boot sector is left alone. The point of A1a is the
+ * journey - medium, reserved range, checksum - not the letter of the sentence.
+ *
+ * A1b is the call: hand it the table, jump, and check it came back.
+ */
+#define PLUGIN_LBA 4096u
+#define PLUGIN_BYTES 512u
+
+static u8 plugin_sector[PLUGIN_BYTES] __attribute__((aligned(512)));
+
+extern int blk_read_sector(u64 lba, void *buffer);
+
+static u32 fnv1a32(const u8 *data, u32 length)
+{
+    u32 hash = 2166136261u;
+    u32 i;
+    for (i = 0; i < length; i++) {
+        hash ^= data[i];
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+static void plugin_load(void)
+{
+    u32 hash;
+
+    if (blk_read_sector(PLUGIN_LBA, plugin_sector) != 0) {
+        print("plugin: read failed at lba ");
+        put_dec(PLUGIN_LBA);
+        print("\r\n");
+        evt_begin("plugin.loaded");
+        evt_u32("lba", PLUGIN_LBA);
+        evt_u32("bytes", 0);
+        evt_hex32("fnv", 0);
+        evt_end();
+        return;
+    }
+
+    hash = fnv1a32(plugin_sector, PLUGIN_BYTES);
+    print("plugin: image at lba ");
+    put_dec(PLUGIN_LBA);
+    print(", ");
+    put_dec(PLUGIN_BYTES);
+    print(" bytes, fnv=0x");
+    put_hex(hash);
+    print("\r\n");
+
+    evt_begin("plugin.loaded");
+    evt_u32("lba", PLUGIN_LBA);
+    evt_u32("bytes", PLUGIN_BYTES);
+    evt_hex32("fnv", hash);
+    evt_end();
+}
+
 /* --- entry point ------------------------------------------------------- */
 extern u8 __bss_start[];
 extern u8 __bss_end[];
@@ -1710,6 +1781,22 @@ void kmain(u32 boot_info_addr)
     con_step(12);
     con_note("store");
     store_selftest();            /* M10: records on the bare disk, no filesystem */
+
+    /* A1a is PARKED, and this is the honest reason: the store claims every sector of the disk.
+     *
+     * Placed at LBA 4096 on the test disk, the plugin image was overwritten by
+     * `store_selftest` before this line ran - the read came back with the store's own bytes
+     * (fnv 0x4d7705c5, the hash of a sector the store had written), not the program. So the
+     * medium has no unreserved space to put a program in, and A1 depends on M24/STORE_BASE
+     * exactly as the milestone list said - it now says so with evidence rather than in prose
+     * (SYMPTOMS row 99).
+     *
+     * The loader itself is written and kept: build with -DAOS_PLUGIN=1 to exercise it against a
+     * disk that has a reserved range, once there is one. */
+#if AOS_PLUGIN
+    con_note("plugin");
+    plugin_load();
+#endif
 
     con_step(13);
     __asm__ __volatile__("sti");

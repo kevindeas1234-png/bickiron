@@ -97,6 +97,13 @@ CCFLAGS="-target x86-freestanding -ffreestanding -nostdlib -fno-builtin -fno-pic
 #
 #   AOS_SCREEN=0 sh test.sh noscreen
 #
+# A1a: exercise the foreign-image loader. Parked by default until the store can reserve
+# space for a program (M24/STORE_BASE) - see SYMPTOMS row 99.
+if [ "${AOS_PLUGIN:-0}" = "1" ]; then
+    CCFLAGS="$CCFLAGS -DAOS_PLUGIN=1"
+    say "plugin loader ON: the image at lba 4096 must come back intact, or this is a finding"
+fi
+
 if [ "${AOS_SCREEN:-1}" = "0" ]; then
     CCFLAGS="$CCFLAGS -DAOS_SCREEN=0"
     say "no-screen build: nothing will be drawn, and the suite must still pass"
@@ -145,6 +152,8 @@ say "3/6 interrupt stubs"
 # The real-mode trampoline kernel.c calls for BIOS disk access (M24). build.bat
 # assembles this as 3b/6; leaving it out here links clean on Windows and fails
 # on every POSIX host with "undefined symbol: bios_disk_read".
+say "3c/6 the plugin image (M34 route A1a)"
+"$NASM" -f bin kernel/plugin.asm -o build/plugin.bin || die "plugin failed"
 say "3b/6 BIOS caller"
 "$NASM" -f elf32 kernel/bios.asm -o build/bios.o || die "bios failed"
 say "4/6 compiling C"
@@ -165,7 +174,7 @@ say "5/6 linking at 0x10000"
     || die "link failed"
 say "6/6 flattening and packaging"
 "$ZIG" objcopy -O binary build/kernel.elf build/kernel.bin || die "objcopy failed"
-"$PY" tools/mkdisk.py images/testdisk.img >/dev/null || die "mkdisk failed"
+"$PY" tools/mkdisk.py images/testdisk.img --plugin build/plugin.bin || die "mkdisk failed"
 "$PY" tools/mkdisk.py images/ahcitest.img >/dev/null || die "mkdisk failed (ahci)"
 "$PY" tools/mkimage.py build/boot.bin build/kernel.bin images/anvil.img \
     || die "mkimage failed (kernel too large?)"

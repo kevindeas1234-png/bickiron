@@ -132,6 +132,16 @@ one interface, one behaviour, new code underneath (Decision 23 tested, not quote
 * **Pass:** the node's own screen shows one live panel drawn by a separately licensed program running on
   the kernel, with the kernel still able to boot without it.
 
+### A1 found its own prerequisite, on 2026-12-31
+
+The first slice was attempted and **stopped by a measurement, not by opinion**: a 512-byte program
+(`kernel/plugin.asm`) was placed at LBA 4096 and read back as **the store's data** (`fnv 0x4d7705c5`
+instead of `0xb3a9be1d`), because `store_selftest` formats and writes over the whole medium - the store
+claims every sector of its device.
+
+**So A1 depends on M24/`STORE_BASE`**: a program needs an LBA the store will not eat. The loader is
+written and parked behind `AOS_PLUGIN=0`; `AOS_PLUGIN=1` reproduces the finding. SYMPTOMS row 99.
+
 ### What A needs that does not exist yet
 
 * a **memory story** - paging is one flat identity map today; A2 is where that changes

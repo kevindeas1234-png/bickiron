@@ -62,6 +62,11 @@ echo [AOS] 3/6 interrupt stubs
 echo [AOS] isr exit=%errorlevel%
 if errorlevel 1 goto fail
 
+echo [AOS] 3c/6 the plugin image (M34 route A1a)
+"%NASM_EXE%" -f bin "%OSROOT%kernel\plugin.asm" -o "%OSROOT%build\plugin.bin"
+echo [AOS] plugin exit=%errorlevel%
+if errorlevel 1 goto fail
+
 echo [AOS] 3b/6 BIOS caller (real-mode trampoline)
 "%NASM_EXE%" -f elf32 "%OSROOT%kernel\bios.asm" -o "%OSROOT%build\bios.o"
 echo [AOS] bios exit=%errorlevel%
@@ -124,7 +129,7 @@ if errorlevel 1 goto fail
 
 echo.
 echo [AOS] preparing test disk
-"%PYEXE%" "%OSROOT%tools\mkdisk.py" "%OSROOT%images\testdisk.img"
+"%PYEXE%" "%OSROOT%tools\mkdisk.py" "%OSROOT%images\testdisk.img" --plugin "%OSROOT%build\plugin.bin"
 "%PYEXE%" "%OSROOT%tools\mkdisk.py" "%OSROOT%images\ahcitest.img"
 if errorlevel 1 goto fail
 

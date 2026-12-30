@@ -54,6 +54,11 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="build the virtio test disk")
     parser.add_argument("path")
     parser.add_argument("--size-mib", type=int, default=8)
+    # M34 route A1: a program that is not the kernel, placed at a reserved LBA. The kernel
+    # fetches it through the block layer and hashes it, so the host can check that the bytes
+    # which arrived are the bytes which were written.
+    parser.add_argument("--plugin", help="flat binary to place at --plugin-lba")
+    parser.add_argument("--plugin-lba", type=int, default=4096)
     args = parser.parse_args(argv)
 
     size = args.size_mib * 1024 * 1024
@@ -66,9 +71,20 @@ def main(argv: list[str]) -> int:
         handle.write(bytes(size - SECTOR))
         handle.seek(LBA_MARKER * SECTOR)
         handle.write(marker)
+        if args.plugin:
+            with open(args.plugin, "rb") as fh:
+                image = fh.read()
+            if len(image) > SECTOR:
+                raise SystemExit("plugin is %d bytes; A1a reserves one sector (512)" % len(image))
+            handle.seek(args.plugin_lba * SECTOR)
+            handle.write(image.ljust(SECTOR, b"\x00"))
 
     print(f"[mkdisk] {args.path}  {size // (1024 * 1024)} MiB")
     print(f"[mkdisk] sector0 fnv1a32 = 0x{fnv1a32(sector):08x}")
+    if args.plugin:
+        with open(args.plugin, "rb") as fh:
+            placed = fh.read().ljust(SECTOR, b"\x00")[:SECTOR]
+        print(f"[mkdisk] plugin at lba {args.plugin_lba} fnv1a32 = 0x{fnv1a32(placed):08x}")
     print(f"[mkdisk] lba {LBA_MARKER} fnv1a32 = 0x{fnv1a32(marker):08x}")
     print(f"[mkdisk] sector0 sha256  = {hashlib.sha256(sector).hexdigest()[:32]}")
     return 0
