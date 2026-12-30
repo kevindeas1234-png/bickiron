@@ -41,6 +41,14 @@ asserted by `verify.py` on fields, with unknown ids, `seq` gaps and bad checksum
 **Pass:** a corrupted record, a missing `seq` and an unknown `id` each make the suite FAIL.
 **Spec:** `M20-AGENT-INTERFACE.md`.
 
+### [ ] M36 - the rebuildable AOS, and the add-on as its own build
+One command from a clean checkout produces an artefact with a SHA-256 manifest, VERSION and the store
+format id; no state that exists only on a machine; a REBUILD.md a stranger can follow. **The licence
+boundary is enforced by the build**: it refuses if the console is tracked in this tree (Decision 21/33).
+**Pass:** clean clone -> artefact -> unpack on bare Debian -> running node; second build byte-identical;
+neither bundle contains the other's source.
+**Spec:** . **First piece built:**  (129 files, manifest 129/129).
+
 ### [ ] M35 - the bench: how the resident AI grows, and how we know it did
 Knowledge cannot live in fixed weights, so it lives in records attached to evidence and scored against
 tasks. A bounded bench (the guest, read-only host probes, one sacrificial disk, allowlisted fetch), a
