@@ -583,6 +583,45 @@ def main():
     print("TASK:", task)
     journal({"t": time.time(), "event": "task", "task": task})
 
+    seen = {}            # tool signature -> how many times it has been attempted
+    results_by_sig = {}  # tool signature -> what it returned, for the loop rail to quote
+
+    # --- questions about ITSELF, answered by the machine, not by the model ------------
+    #
+    # "Can you access the tools you would need?" is a question with an exact answer sitting
+    # in capabilities.json. Asked through the model on 2026-12-24 and again on 2026-12-31, it
+    # filed a disk_write request instead of answering (SYMPTOMS 96). A plausible answer to a
+    # question with an exact answer is a fault, so this one never reaches the model.
+    _self_words = ("what tools", "which tools", "what capabilities", "your capabilities",
+                   "can you access", "what can you do", "what are you able to do",
+                   "your tools")
+    if any(w in CURRENT_TASK["text"].lower() for w in _self_words):
+        try:
+            with open(CAP_FILE) as handle:
+                table = json.load(handle)
+            granted = table.get("granted") or {}
+            withheld = table.get("withheld") or {}
+        except Exception as exc:
+            print("I cannot read my own capability table (%r), so I will not guess." % (exc,))
+            return 2
+        print("")
+        print("Answered from %s - not from the model, because this has an exact answer." % CAP_FILE)
+        print("")
+        print("I can use %d tool(s) right now:" % len(granted))
+        for name in sorted(granted):
+            print("  %-22s %s" % (name, (granted[name] or {}).get("note", "")[:96]))
+        print("")
+        print("Withheld from me by design (%d):" % len(withheld))
+        for name in sorted(withheld):
+            text = withheld[name]
+            print("  %-26s %s" % (name, (text if isinstance(text, str) else "")[:88]))
+        print("")
+        print("If a task needs something withheld, I file ONE request with the request tool; a human")
+        print("decides, and every request, grant and refusal is written to %s." % CAP_LOG)
+        journal({"t": time.time(), "event": "self_report", "granted": len(granted),
+                 "withheld": len(withheld)})
+        return 0
+
     for step in range(1, 9):
         t0 = time.time()
         reply = ask(messages)
@@ -590,8 +629,20 @@ def main():
         action = parse(reply)
 
         if action is None:
-            print("\n[step %d] unparseable reply (%.0fs):\n%s" % (step, took, (reply.get("content") or "")[:600]))
-            journal({"t": time.time(), "event": "unparseable", "raw": reply.get("content", "")[:2000]})
+            raw = (reply.get("content") or "").strip()
+            # A PROSE REPLY TO A PROSE QUESTION IS AN ANSWER.
+            #
+            # After the loop rail fired, this agent answered correctly in words - "a loop is
+            # detected, I will not call it again, ask a human to grant it" - and the harness
+            # called that "unparseable" and exited 1, showing the person nothing (found
+            # 2026-12-31). Accepting prose is honest; insisting on JSON is the harness lying
+            # about what happened.
+            if raw and "{" not in raw:
+                print("\n[step %d] ANSWER (prose, %.0fs):\n%s" % (step, took, raw[:1200]))
+                journal({"t": time.time(), "event": "answer", "text": raw, "prose": True})
+                return 0
+            print("\n[step %d] unparseable reply (%.0fs):\n%s" % (step, took, raw[:600]))
+            journal({"t": time.time(), "event": "unparseable", "raw": raw[:2000]})
             return 1
 
         if "answer" in action:
@@ -603,6 +654,32 @@ def main():
         args = action.get("args") or {}
         print("\n[step %d] %s %s (%.0fs)" % (step, name, json.dumps(args)[:120], took))
         fn = TOOLS.get(name)
+
+        # --- the rail an 8B model needs and a prompt cannot give --------------------
+        #
+        # Asked "can you access the tools you need?", this agent filed the same
+        # disk_write request twice and hit the step limit without ever answering in prose.
+        # Prompt rules were added and deployed, and it looped anyway (SYMPTOMS 96). So the
+        # harness stops it instead: an identical call is not run a second time, and the
+        # model is told exactly what it already knows.
+        signature = "%s|%s" % (name, json.dumps(args, sort_keys=True))
+        if signature in seen:
+            seen[signature] += 1
+            print("\n[step %d] REPEAT of %s - not run again" % (step, name))
+            journal({"t": time.time(), "event": "repeat_tool", "tool": name, "args": args,
+                     "count": seen[signature]})
+            messages.append({"role": "assistant", "content": json.dumps(action)})
+            messages.append({"role": "user", "content":
+                "TOOL LOOP DETECTED. You already called %s with exactly these arguments, and it "
+                "returned:\n%s\n\nDo not call it again. If that is enough to answer, answer in "
+                "prose now. If it is not, say precisely what is missing and stop."
+                % (name, (results_by_sig.get(signature) or "(not recorded)")[:600])})
+            if seen[signature] >= 3:
+                print("         -> repeated %d times; withdrawing tools" % seen[signature])
+                break
+            continue
+        seen[signature] = 1
+        results_by_sig_signature = signature
 
         # The capability gate. Checked here, before the tool runs, from a file a
         # human maintains - and every use is logged, granted or refused.
@@ -623,10 +700,31 @@ def main():
         journal({"t": time.time(), "event": "tool", "tool": name, "args": args,
                  "result": result[:2000]})
 
+        results_by_sig[results_by_sig_signature] = result
         messages.append({"role": "assistant", "content": json.dumps(action)})
         messages.append({"role": "user", "content": "TOOL RESULT (%s):\n%s" % (name, result[:3000])})
 
-    print("\n[stopped] step limit reached")
+    # THE ANSWER IS NOT OPTIONAL.
+    #
+    # Running out of steps used to print "[stopped] step limit reached" and exit 2, which
+    # is a tool telling a person nothing. Whatever happened above, one more call is made
+    # with the tools withdrawn: the model must say what it knows, in words.
+    print("\n[stopped] tool budget spent - asking once more, with the tools withdrawn")
+    messages.append({"role": "user", "content":
+        "Your tool budget is spent and no further tool calls will be made. Answer the question "
+        "in prose now, from the results already above. If the results do not answer it, say "
+        "exactly what is missing. Do not emit JSON."})
+    try:
+        reply = ask(messages)
+        text = (reply.get("content") or "").strip()
+    except Exception as exc:
+        text = ""
+        print("         -> the model could not be reached for the final answer: %r" % (exc,))
+    if text:
+        print("\n[final] ANSWER (tools withdrawn):\n%s" % text)
+        journal({"t": time.time(), "event": "answer", "text": text, "forced": True})
+        return 0
+    print("         -> not even the forced answer arrived; nothing is claimed")
     return 2
 
 
