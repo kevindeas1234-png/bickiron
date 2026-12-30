@@ -127,3 +127,38 @@ journalctl -u ssh | grep -c 'Failed pass'  # attempts against the door
 anvil-requests list                        # what the agent has asked for
 cat /srv/bickiron-data/web/access.log | tail  # who has used the phone console
 ```
+
+## The notice on the door, and why there is no warning sent to the door
+
+2026-12-31, after the owner asked: *"if someone tries to gain access to my network, is it possible for
+Striker to send a warning to that port that they have been detected? Without causing further security
+vulnerabilities?"*
+
+**There is no warning sent to an attacker, deliberately.** Every reason is about information:
+
+* the firewall **drops** silently (`policy drop`, with counters named `doors` and `noise`), so a scanner
+  cannot tell a machine that is not there from a machine that is ignoring them;
+* answering anything on a port you do not serve **confirms a live host**, which is the most useful thing a
+  scan produces;
+* a responder is **new surface, maintained forever**, and becomes the thing that gets attacked;
+* a warning tells them they are seen, which a script does not read and a person uses to change technique;
+* and active response against a remote host is not a private citizen's to perform - in Australia
+  particularly, "hacking back" is an offence even in defence.
+
+**What was added instead: a notice on the door we already have.** `sshd` shows a banner *before
+authentication* (`/etc/anvil/ssh-banner.txt`, drop-in `99-banner.conf`), so anyone who connects - the one
+audience that has already revealed itself - is told, truthfully, that:
+
+* every connection attempt is recorded in the kernel audit log, which cannot be edited from here;
+* a copy leaves this machine every 30 minutes for a computer it holds no credentials for;
+* unauthorised access is prohibited.
+
+That is a legal notice and a deterrent, and it creates **no new surface**: nothing new listens, nothing new
+parses an attacker's packets, and the file is displayed by sshd itself.
+
+The file is in the tree (`tools/ssh-banner.txt`) and covered by `tools/installed-check.py`, because a notice
+that claims what the machine does must not drift from what the machine actually does.
+
+**If the owner wants the confrontation itself**, the safe shape is a *honeyport*: a port nothing legitimate
+uses, LAN-only, rate-limited, logging the source, replying once with a terse acknowledgement, never
+forwarded from the router and never touching the real services. Not built; specified only.

@@ -50,6 +50,9 @@ HOST = "root@node.modem"
 # node path -> repository path
 PAIRS = [
     ("/home/striker/agent.py", "tools/striker-agent.py"),
+    # the pre-authentication notice: it is a claim about what this machine does, so it
+    # belongs in the tree and must not drift from what is installed
+    ("/etc/anvil/ssh-banner.txt", "tools/ssh-banner.txt"),
     ("/etc/anvil/capabilities.json", "tools/capabilities.json"),
 ]
 

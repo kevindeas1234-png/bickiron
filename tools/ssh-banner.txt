@@ -1,0 +1,9 @@
+This system is monitored.
+
+Every connection attempt to this machine is recorded - in the kernel's own audit log,
+which cannot be edited from here, and in a copy sent every 30 minutes to another
+computer that this machine holds no credentials for.
+
+Unauthorised access is prohibited. If you are not authorised to be here, disconnect now.
+
+Authorised operators: this notice is shown before authentication, by design.
